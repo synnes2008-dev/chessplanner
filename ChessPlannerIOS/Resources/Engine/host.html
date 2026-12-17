@@ -1,0 +1,45 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Stockfish host</title>
+<!--
+  Eigene, App-interne Seite (first-party, von http://127.0.0.1 geladen). Hier läuft Stockfish 19 Lite
+  (single-threaded WASM) in einem normalen Web Worker. Die chess.com-Seite spricht NICHT direkt mit dem
+  Worker, sondern über die App (WKScriptMessageHandler). Dadurch gibt es kein chess.com-CSP,
+  keinen Mixed-Content und keinen Blob-Worker in der Fremdseite.
+-->
+<script>
+(function () {
+  var post = function (m) { window.webkit.messageHandlers.zpHost.postMessage(m); };
+  var worker = null;
+
+  function start() {
+    try {
+      var wasm = new URL('stockfish-19-lite-single.wasm', location.href).href;
+      // Stockfish 19 liest die WASM-URL aus dem Fragment der Worker-URL.
+      worker = new Worker('stockfish-19-lite-single.js#' + encodeURIComponent(wasm));
+      worker.onmessage = function (e) {
+        var line = String(e.data);
+        // Unwichtige info-Zeilen (currmove, hashfull, string …) nicht durch die Brücke schicken.
+        if (line.indexOf('info') === 0 && line.indexOf(' pv ') < 0) return;
+        post({ t: 'line', l: line });
+      };
+      worker.onerror = function (e) {
+        post({ t: 'error', m: (e && e.message) || 'Worker-Fehler beim Laden von Stockfish' });
+      };
+      post({ t: 'ready' });
+    } catch (err) {
+      post({ t: 'error', m: String(err) });
+    }
+  }
+
+  // Wird von der App aufgerufen (nur vorab gefilterte UCI-Befehle).
+  window.zpCmd = function (cmd) {
+    if (!worker) return;
+    // Neue Seiten-Sitzung beginnt mit "uci": eine evtl. noch laufende alte Suche beenden.
+    if (cmd === 'uci') worker.postMessage('stop');
+    worker.postMessage(cmd);
+  };
+
+  start();
+})();
+</script>

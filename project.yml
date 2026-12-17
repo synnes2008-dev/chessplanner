@@ -1,0 +1,58 @@
+# XcodeGen-Spezifikation. Die CI erzeugt daraus ChessPlannerIOS.xcodeproj (macOS-Runner).
+# Lokal nicht nötig – du brauchst auf Windows nur die Dateien hochzuladen.
+name: ChessPlannerIOS
+options:
+  bundleIdPrefix: app.zugplaner
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.3.0"
+    CURRENT_PROJECT_VERSION: "3"
+targets:
+  ChessPlannerIOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: ChessPlannerIOS
+        excludes:
+          - Resources
+          - Resources/**
+          - Info.plist
+      - path: ChessPlannerIOS/Resources
+        type: folder
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.zugplaner.ios
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_PREVIEWS: NO
+    info:
+      path: ChessPlannerIOS/Info.plist
+      properties:
+        CFBundleDisplayName: Chess Planner
+        UILaunchScreen: {}
+        UIUserInterfaceStyle: Dark
+        ITSAppUsesNonExemptEncryption: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+schemes:
+  ChessPlannerIOS:
+    build:
+      targets:
+        ChessPlannerIOS: all
+    archive:
+      config: Release
