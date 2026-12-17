@@ -1,0 +1,81 @@
+name: Build unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode / SDK
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Pruefen, ob alle App-Dateien da sind
+        run: |
+          for f in \
+            ChessPlannerIOS/ContentView.swift \
+            ChessPlannerIOS/ChessPlannerIOSApp.swift \
+            ChessPlannerIOS/Resources/planner.user.js \
+            ChessPlannerIOS/Resources/Engine/chess.js \
+            ChessPlannerIOS/Resources/Engine/host.html \
+            ChessPlannerIOS/Resources/Engine/stockfish-19-lite-single.js \
+            ChessPlannerIOS/Resources/Engine/stockfish-19-lite-single.wasm; do
+            test -s "$f" || { echo "FEHLT: $f"; exit 1; }
+          done
+
+      - name: JS-Logiktests (Node)
+        run: node tests/core.test.js
+
+      - name: XcodeGen installieren
+        run: brew install xcodegen
+
+      - name: Xcode-Projekt erzeugen
+        run: xcodegen generate
+
+      - name: Bauen (ohne Signierung)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project ChessPlannerIOS.xcodeproj \
+            -scheme ChessPlannerIOS \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log
+
+      - name: IPA packen und pruefen
+        run: |
+          APP="build/Build/Products/Release-iphoneos/ChessPlannerIOS.app"
+          test -d "$APP" || { echo "App nicht gefunden"; exit 1; }
+          for f in Resources/planner.user.js Resources/Engine/host.html Resources/Engine/chess.js \
+                   Resources/Engine/stockfish-19-lite-single.js Resources/Engine/stockfish-19-lite-single.wasm; do
+            test -s "$APP/$f" || { echo "Im Bundle fehlt: $f"; exit 1; }
+          done
+          plutil -p "$APP/Info.plist" | head -40
+          rm -rf Payload ChessPlanner-unsigned.ipa
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry ChessPlanner-unsigned.ipa Payload
+          ls -la ChessPlanner-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChessPlanner-unsigned-ipa
+          path: ChessPlanner-unsigned.ipa
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: build-log
+          path: build.log
+          retention-days: 7
