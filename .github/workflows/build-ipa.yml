@@ -52,7 +52,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             build 2>&1 | tee build.log
 
-      - name: IPA packen und pruefen
+      - name: IPAs packen und pruefen
         run: |
           APP="build/Build/Products/Release-iphoneos/ChessPlannerIOS.app"
           test -d "$APP" || { echo "App nicht gefunden"; exit 1; }
@@ -60,17 +60,28 @@ jobs:
                    Resources/Engine/stockfish-19-lite-single.js Resources/Engine/stockfish-19-lite-single.wasm; do
             test -s "$APP/$f" || { echo "Im Bundle fehlt: $f"; exit 1; }
           done
-          plutil -p "$APP/Info.plist" | head -40
-          rm -rf Payload ChessPlanner-unsigned.ipa
-          mkdir Payload
-          cp -R "$APP" Payload/
-          zip -qry ChessPlanner-unsigned.ipa Payload
-          ls -la ChessPlanner-unsigned.ipa
+          plutil -convert xml1 "$APP/Info.plist"
+          plutil -lint "$APP/Info.plist"
+          cat "$APP/Info.plist"
+          grep -q "app.zugplaner.ios" "$APP/Info.plist"
+          if grep -q '\$(' "$APP/Info.plist"; then echo "Unaufgeloeste Variable in Info.plist"; exit 1; fi
+          rm -rf out ipas
+          mkdir -p out/A/Payload out/B/Payload ipas
+          cp -R "$APP" out/A/Payload/
+          cp -R "$APP" out/B/Payload/
+          B="out/B/Payload/ChessPlannerIOS.app"
+          rm -f "$B/Assets.car" "$B"/AppIcon*.png
+          /usr/libexec/PlistBuddy -c "Delete :CFBundleIcons" "$B/Info.plist" || true
+          /usr/libexec/PlistBuddy -c "Delete :CFBundleIcons~ipad" "$B/Info.plist" || true
+          (cd out/A && zip -qrX ../../ipas/ChessPlanner-A.ipa Payload)
+          (cd out/B && zip -qrX ../../ipas/ChessPlanner-B-ohne-Icon.ipa Payload)
+          unzip -l ipas/ChessPlanner-A.ipa | head -12
+          ls -la ipas
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ChessPlanner-unsigned-ipa
-          path: ChessPlanner-unsigned.ipa
+          name: ChessPlanner-ipas
+          path: ipas/
           retention-days: 30
 
       - uses: actions/upload-artifact@v4
